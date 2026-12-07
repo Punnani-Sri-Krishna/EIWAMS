@@ -10,9 +10,9 @@ var corsOrigins = readEnvironmentVariable('ADDITIONAL_CORS_ORIGINS', '')
 
 param prefix = 'eiwams'
 param environmentName = 'dev'
-param sqlServerName = 'eiwams-sql-dev'
+param sqlServerName = 'eiwams-sql-dev1'
 param sqlDatabaseName = 'EIWAMS'
-param webSkuName = 'B1'
+param webSkuName = 'F1'
 
 param authTenantId = empty(tenantId) ? '00000000-0000-0000-0000-000000000000' : tenantId
 param authApiClientId = empty(apiClientId) ? '00000000-0000-0000-0000-000000000000' : apiClientId
