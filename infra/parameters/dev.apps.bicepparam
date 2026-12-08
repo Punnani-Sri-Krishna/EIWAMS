@@ -10,7 +10,7 @@ var corsOrigins = readEnvironmentVariable('ADDITIONAL_CORS_ORIGINS', '')
 
 param prefix = 'eiwams'
 param environmentName = 'dev'
-param sqlServerName = 'eiwams-sql-dev1'
+param sqlServerName = 'eiwams-sql-dev'
 param sqlDatabaseName = 'EIWAMS'
 param webSkuName = 'F1'
 
