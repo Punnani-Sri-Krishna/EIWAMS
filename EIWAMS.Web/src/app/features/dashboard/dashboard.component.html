@@ -42,18 +42,12 @@
       <a class="home-link" routerLink="/profile">View my profile<mat-icon aria-hidden="true">arrow_forward</mat-icon></a>
     </section>
 
-    @if (canRequestCard() || canRequestAccess()) {
+    @if (canRequestCard()) {
       <section class="actions" aria-label="Raise a request">
         @if (canRequestCard()) {
           <a class="action-tile" routerLink="/cards/requests/new">
             <mat-icon aria-hidden="true">badge</mat-icon>
             <span><strong>Request ID card</strong><small>New, replacement or lost card</small></span>
-          </a>
-        }
-        @if (canRequestAccess()) {
-          <a class="action-tile alt" routerLink="/access-requests/new">
-            <mat-icon aria-hidden="true">vpn_key</mat-icon>
-            <span><strong>Request access</strong><small>Building, floor or zone access</small></span>
           </a>
         }
       </section>
@@ -84,19 +78,19 @@
     @if (hasEmployee()) {
       <section class="data-card recent" aria-labelledby="recent-title">
         <div class="recent-head">
-          <h2 id="recent-title" class="section-title">My recent requests</h2>
+          <h2 id="recent-title" class="section-title">My recent ID card requests</h2>
           @if (canSeeMyRequests()) {
             <a class="home-link" routerLink="/my-requests">View all<mat-icon aria-hidden="true">arrow_forward</mat-icon></a>
           }
         </div>
-        @for (item of recent(); track item.requestKind + item.requestId) {
+        @for (item of recent(); track item.requestId) {
           <a class="recent-row" [routerLink]="item.route">
-            <mat-icon class="recent-icon" aria-hidden="true">{{ item.requestKind === 'Card' ? 'badge' : 'vpn_key' }}</mat-icon>
+            <mat-icon class="recent-icon" aria-hidden="true">badge</mat-icon>
             <span class="recent-copy">
               <strong>{{ item.requestNumber }}</strong>
               <small>{{ item.requestType }}@if (item.submittedAtUtc) { · {{ item.submittedAtUtc | date: 'd MMM y' }} }</small>
             </span>
-            <eiw-status [value]="item.status" [kind]="statusKind(item)" />
+            <eiw-status [value]="item.status" kind="card-request" />
           </a>
         } @empty {
           <eiw-empty-state message="You have not raised any requests yet." icon="assignment" />

@@ -2,21 +2,18 @@ using EIWAMS.API.Helpers;
 using EIWAMS.API.Middleware;
 using EIWAMS.Application.Abstractions;
 using EIWAMS.Application.Common;
-using EIWAMS.Application.Models.DTOs.Admin;
-using EIWAMS.Application.Models.DTOs.Access;
+using EIWAMS.Application.Models.DTOs.Cards;
 using EIWAMS.Application.Models.DTOs.Common;
-using EIWAMS.Application.Utilities;
 using EIWAMS.Domain.Services.Implementations;
 using EIWAMS.Infrastructure.Repositories.Interfaces;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace EIWAMS.Tests.Unit;
 
 public class ServiceAndHelperTests
 {
-    private static readonly ActorContext Actor = new(3, ["Manager"], ["Approvals.Decide"], Guid.NewGuid(), "127.0.0.1");
+    private static readonly ActorContext Actor = new(3, ["Manager"], ["Cards.ManagerApprove"], Guid.NewGuid(), "127.0.0.1");
 
     private static ICurrentUserAccessor Accessor()
     {
@@ -26,31 +23,44 @@ public class ServiceAndHelperTests
     }
 
     [Theory]
-    [InlineData("Reject")]
-    [InlineData("Return")]
-    public async Task AccessService_RejectOrReturnWithoutCommentsNeverReachesDatabase(string decision)
+    [InlineData(null)]
+    [InlineData("  ")]
+    public async Task CardService_RejectWithoutCommentsNeverReachesDatabase(string? comments)
     {
-        var repository = Substitute.For<IAccessRepository>();
-        var service = new AccessService(repository, Accessor(), NullLogger<AccessService>.Instance);
+        var repository = Substitute.For<ICardRepository>();
+        var service = new CardService(repository, Accessor());
 
         AppException ex = await Assert.ThrowsAsync<AppException>(() =>
-            service.DecideAsync(11, new ApprovalDecisionRequest { Decision = decision, Comments = " ", Version = [1] }));
+            service.DecideRequestAsync(11, new CardRequestDecisionRequest { Action = "Reject", Comments = comments, Version = [1] }));
 
         Assert.Equal(ErrorType.Validation, ex.ErrorType);
-        await repository.DidNotReceiveWithAnyArgs().DecideAsync(default!, default, default!);
+        await repository.DidNotReceiveWithAnyArgs().DecideRequestAsync(default!, default, default!);
     }
 
     [Fact]
-    public async Task AccessService_ApprovePassesActorFromRequestContext()
+    public async Task CardService_ApprovePassesActorFromRequestContext()
     {
-        var repository = Substitute.For<IAccessRepository>();
-        repository.DecideAsync(Actor, 11, Arg.Any<ApprovalDecisionRequest>()).Returns(new AccessRequestDetailDto { Status = "PendingApproval" });
-        var service = new AccessService(repository, Accessor(), NullLogger<AccessService>.Instance);
+        var repository = Substitute.For<ICardRepository>();
+        repository.DecideRequestAsync(Actor, 11, Arg.Any<CardRequestDecisionRequest>()).Returns(new CardRequestDetailDto { Status = "PendingHR" });
+        var service = new CardService(repository, Accessor());
 
-        AccessRequestDetailDto result = await service.DecideAsync(11, new ApprovalDecisionRequest { Decision = "Approve", Version = [1] });
+        CardRequestDetailDto result = await service.DecideRequestAsync(11, new CardRequestDecisionRequest { Action = "Approve", Version = [1] });
 
-        Assert.Equal("PendingApproval", result.Status);
-        await repository.Received(1).DecideAsync(Actor, 11, Arg.Any<ApprovalDecisionRequest>());
+        Assert.Equal("PendingHR", result.Status);
+        await repository.Received(1).DecideRequestAsync(Actor, 11, Arg.Any<CardRequestDecisionRequest>());
+    }
+
+    [Fact]
+    public async Task CardService_CreatePassesActorFromRequestContext()
+    {
+        var repository = Substitute.For<ICardRepository>();
+        var request = new CreateCardRequestRequest { RequestType = "New" };
+        var expected = new CardRequestDetailDto { Status = "PendingManager" };
+        repository.CreateRequestAsync(Actor, request).Returns(expected);
+        var service = new CardService(repository, Accessor());
+
+        Assert.Same(expected, await service.CreateRequestAsync(request));
+        await repository.Received(1).CreateRequestAsync(Actor, request);
     }
 
     [Fact]
@@ -65,27 +75,14 @@ public class ServiceAndHelperTests
     }
 
     [Fact]
-    public async Task AdminService_UpdateEmployeePassesEmployeeIdToRepository()
+    public void BindQuery_BindsCardRequestFiltersCaseInsensitively()
     {
-        const int employeeId = 42;
-        var repository = Substitute.For<IAdminRepository>();
-        var request = new SaveAdminUserRequest { Roles = ["Employee", "Manager"], IsActive = true };
-        var expected = new AdminUserDto { EmployeeId = employeeId };
-        repository.SaveEmployeeAsync(Actor, employeeId, request).Returns(expected);
-        var service = new AdminService(repository, Accessor());
-
-        AdminUserDto actual = await service.UpdateEmployeeAsync(employeeId, request);
-
-        Assert.Same(expected, actual);
-        await repository.Received(1).SaveEmployeeAsync(Actor, employeeId, request);
-    }
-
-    [Fact]
-    public void CsvWriter_NeutralisesFormulaInjectionAndQuotes()
-    {
-        string csv = System.Text.Encoding.UTF8.GetString(CsvWriter.Write(["Name", "Note"], [new object?[] { "=HYPERLINK(\"x\")", "a,b" }]));
-        Assert.Contains("\"'=HYPERLINK(\"\"x\"\")\"", csv);
-        Assert.Contains("\"a,b\"", csv);
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?STATUS=PendingHR&page=2&pageSize=50");
+        CardRequestQuery query = FunctionBase.BindQuery<CardRequestQuery>(context.Request);
+        Assert.Equal("PendingHR", query.Status);
+        Assert.Equal(2, query.Page);
+        Assert.Equal(50, query.PageSize);
     }
 
     [Fact]
@@ -94,13 +91,13 @@ public class ServiceAndHelperTests
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var limiter = new RateLimiter(clock);
 
-        Assert.True(limiter.TryAcquire("u1:ReportLostCard", 2));
-        Assert.True(limiter.TryAcquire("u1:ReportLostCard", 2));
-        Assert.False(limiter.TryAcquire("u1:ReportLostCard", 2));
-        Assert.True(limiter.TryAcquire("u2:ReportLostCard", 2));
+        Assert.True(limiter.TryAcquire("u1:SomeFunction", 2));
+        Assert.True(limiter.TryAcquire("u1:SomeFunction", 2));
+        Assert.False(limiter.TryAcquire("u1:SomeFunction", 2));
+        Assert.True(limiter.TryAcquire("u2:SomeFunction", 2));
 
         clock.Advance(TimeSpan.FromMinutes(1));
-        Assert.True(limiter.TryAcquire("u1:ReportLostCard", 2));
+        Assert.True(limiter.TryAcquire("u1:SomeFunction", 2));
     }
 
     private sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider

@@ -9,9 +9,8 @@ describe('toWorkCounts', () => {
         pendingManager: { count: 2 },
         pendingHr: null,
         pendingIdCard: { count: 5 },
-        pendingProvisioning: { count: 1 },
       }),
-    ).toEqual({ manager: 2, hr: 0, security: 0, access: 0, idCard: 5, provisioning: 1, team: 0 });
+    ).toEqual({ manager: 2, hr: 0, security: 0, idCard: 5 });
   });
 
   it('returns all zeros before the first load', () => {

@@ -2,10 +2,9 @@ export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
 /**
  * Status vocabulary a chip belongs to. The same string can mean different things in
- * different workflows (e.g. `Closed` = "Issued" for card requests, `Approved` = info for
- * access requests because provisioning is still outstanding).
+ * different workflows (e.g. `Closed` = "Issued" for card requests).
  */
-export type StatusKind = 'generic' | 'card-request' | 'access-request';
+export type StatusKind = 'generic' | 'card-request';
 
 interface StatusPresentation {
   label: string;
@@ -74,19 +73,6 @@ const CARD_REQUEST: Record<string, StatusPresentation> = {
   Cancelled: { label: 'Cancelled', tone: 'neutral', icon: 'block' },
 };
 
-/** Access request statuses (contract §5.3 / §7). */
-const ACCESS_REQUEST: Record<string, StatusPresentation> = {
-  Draft: { label: 'Draft', tone: 'neutral', icon: 'edit_note' },
-  Submitted: { label: 'Submitted', tone: 'warning', icon: 'schedule' },
-  PendingApproval: { label: 'Pending Approval', tone: 'warning', icon: 'schedule' },
-  Returned: { label: 'Returned', tone: 'warning', icon: 'undo' },
-  Approved: { label: 'Approved', tone: 'info', icon: 'task_alt' },
-  Provisioned: { label: 'Completed', tone: 'success', icon: 'verified' },
-  Rejected: { label: 'Rejected', tone: 'danger', icon: 'cancel' },
-  Cancelled: { label: 'Cancelled', tone: 'neutral', icon: 'block' },
-  Expired: { label: 'Expired', tone: 'neutral', icon: 'event_busy' },
-};
-
 const ICONS: Record<StatusTone, string> = {
   success: 'check_circle',
   warning: 'schedule',
@@ -105,7 +91,7 @@ export function humanizeStatus(value: string | null | undefined): string {
 }
 
 function kindMap(kind: StatusKind): Record<string, StatusPresentation> | null {
-  return kind === 'card-request' ? CARD_REQUEST : kind === 'access-request' ? ACCESS_REQUEST : null;
+  return kind === 'card-request' ? CARD_REQUEST : null;
 }
 
 /** Maps a workflow status or severity to a colour tone (always shown with an icon and text). */
@@ -117,7 +103,7 @@ export function statusIcon(status: string | null | undefined, kind: StatusKind =
   return kindMap(kind)?.[status ?? '']?.icon ?? ICONS[statusTone(status, kind)];
 }
 
-/** UI label for a status (e.g. card request `Closed` -> "Issued", access `Provisioned` -> "Completed"). */
+/** UI label for a status (e.g. card request `Closed` -> "Issued"). */
 export function statusLabel(status: string | null | undefined, kind: StatusKind = 'generic'): string {
   return kindMap(kind)?.[status ?? '']?.label ?? humanizeStatus(status);
 }

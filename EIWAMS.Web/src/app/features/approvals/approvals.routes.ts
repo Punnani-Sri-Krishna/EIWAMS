@@ -2,10 +2,8 @@ import { Routes } from '@angular/router';
 
 import { permissionGuard } from '../../core/auth/permission.guard';
 import { CardQueueComponent } from '../card-requests/card-queue.component';
-import { ApprovalQueueComponent } from './approval-queue.component';
 import { ApprovalsHubComponent } from './approvals-hub.component';
 import { ManagerApprovalsComponent } from './manager-approvals.component';
-import { TeamRequestsComponent } from './team-requests.component';
 
 /** Approvals page: one tab per queue (route data feeds component inputs via withComponentInputBinding). */
 const routes: Routes = [
@@ -20,13 +18,6 @@ const routes: Routes = [
         title: 'Manager approvals | EIWAMS',
         canActivate: [permissionGuard],
         data: { permissions: ['Cards.ManagerApprove'] },
-      },
-      {
-        path: 'team',
-        component: TeamRequestsComponent,
-        title: 'Team requests | EIWAMS',
-        canActivate: [permissionGuard],
-        data: { permissions: ['Approvals.Team'], embedded: true },
       },
       {
         path: 'hr',
@@ -51,13 +42,6 @@ const routes: Routes = [
           embedded: true,
           emptyText: 'No lost-card requests are waiting for security review.',
         },
-      },
-      {
-        path: 'access',
-        component: ApprovalQueueComponent,
-        title: 'Access requests review | EIWAMS',
-        canActivate: [permissionGuard],
-        data: { permissions: ['Approvals.Decide'], embedded: true },
       },
     ],
   },

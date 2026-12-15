@@ -52,10 +52,7 @@ public sealed record ActorContext(
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Permissions,
     Guid CorrelationId,
-    string? IpAddress)
-{
-    public bool HasPermission(string permission) => Permissions.Contains(permission, StringComparer.OrdinalIgnoreCase);
-}
+    string? IpAddress);
 
 public sealed class ApiResponse<T>
 {

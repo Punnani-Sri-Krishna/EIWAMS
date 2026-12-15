@@ -3,6 +3,13 @@
 Single source of truth shared by the API, Web, and DevOps work streams (v2: revised ID card / access flow). Change it only through the coordinator, and keep
 the API, SQL, and Angular code in sync with it.
 
+> **Scope of this build (Week 8, mid-semester review).** The API exposes only sign-in, the employee profile and photo,
+> lookups, the home dashboard, and the ID card request workflow (raise, My requests, detail, Manager/HR/Security
+> approvals, ID Card Processing). Access requests and provisioning, team requests, the employee directory and
+> management, notifications, administration (users/roles, departments, locations), audit screens, the physical card
+> lifecycle and security/visitor modules are scheduled for weeks 9–16 and are not exposed by the API. The SQL schema and
+> stored procedures already contain those modules and are deployed unchanged.
+
 ## 1. Solution layout
 
 ```
@@ -10,7 +17,7 @@ EIWAMS/
   EIWAMS.API.slnx
   EIWAMS.API/              Azure Functions v4, .NET 10 isolated (port 7274). Functions\, Middleware\, Helpers\, Program.cs
   EIWAMS.Application/      Models\DTOs\<Module>\, Constants\, Common\ (ApiResponse, AppException, ErrorType, PagedResult), Validators\, Abstractions\
-  EIWAMS.Domain/           Services\Interfaces\, Services\Implementations\, Workflow\
+  EIWAMS.Domain/           Services\Interfaces\, Services\Implementations\
   EIWAMS.Infrastructure/   Repositories\Interfaces\, Repositories\Implementations\, DataAccessLayer\ (IDbConnectionFactory, SqlDbConnectionFactory, RepositoryBase), Auth\ (Entra), SQL\01..NN_*.sql
   EIWAMS.Tests/            xUnit + NSubstitute: Unit\, Integration\ (EIWAMS_Test database, skippable)
   EIWAMS.Web/              Angular 22 SPA (port 4200, /api proxied to http://127.0.0.1:7274)
@@ -72,57 +79,50 @@ EIWAMS UI. An employee can hold multiple workflow roles.
 
 Assignable roles are `Employee` (always present), `Manager`, `HRAdmin` (labelled HR), `SecurityHead`, `SecurityTeam`
 (labelled Security), `IdCardTeam`, `AccessControlTeam`, and `SystemAdmin`. Reception, Auditor and FacilityAdmin are
-retired; former FacilityAdmin grants move to AccessControlTeam. `SystemAdmin` manages Employees & roles, Locations and
-Departments. The SQL seed is the source of truth for individual permission grants.
+retired; former FacilityAdmin grants move to AccessControlTeam. Role and reference administration is scheduled for
+weeks 9–16. The SQL seed is the source of truth for individual permission grants.
 
-Core permission codes used by the simplified application:
+Permission codes enforced by the API in this build (the SQL seed also contains the codes of the later modules):
 
 | Module | Codes |
 |---|---|
 | Dashboard | `Dashboard.View` |
-| Employees | `Employees.View`, `Employees.ViewAll`, `Employees.Manage` |
+| Employees | `Employees.ViewAll` (employee photo for reviewers; raising a card request for another employee) |
 | Cards | `Cards.View`, `Cards.ViewAll`, `Cards.Request`, `Cards.ManagerApprove`, `Cards.HrVerify`, `Cards.SecurityReview`, `Cards.Process` |
-| Access | `AccessRequests.View`, `AccessRequests.ViewAll`, `AccessRequests.Create`, `Approvals.Decide`, `Approvals.Team` |
-| Permissions | `Permissions.View`, `Permissions.Provision`, `Permissions.Revoke` |
-| Admin | `Users.Manage`, `Reference.Manage` |
+| Approvals | `Approvals.Team` (read a direct report's card request) |
 
-Role grants are maintained by the SQL seed:
+Role grants are maintained by the SQL seed. Card-related grants:
 
 | Role | Grants |
 |---|---|
-| Employee | Self-service profile, ID card requests and access requests |
-| Manager | Employee grants plus manager-stage approvals and team requests |
-| HRAdmin | Employee grants plus employee directory and HR card verification |
-| SecurityHead, SecurityTeam | Employee grants plus security-stage workflow approvals |
+| Employee | Self-service profile and ID card requests |
+| Manager | Employee grants plus manager-stage card approvals |
+| HRAdmin | Employee grants plus HR card verification |
+| SecurityHead, SecurityTeam | Employee grants plus security-stage card review |
 | IdCardTeam | ID card processing queue |
-| AccessControlTeam | Access review and access provisioning |
-| SystemAdmin | All application permissions and employee/reference administration |
+| AccessControlTeam | No card permissions (access modules, weeks 9–16) |
+| SystemAdmin | All application permissions |
 
 Automatic role grants (in `usp_User_ResolveEntra` and `usp_Employee_Sync`): every user linked to an Active employee
 holds `Employee`; a user whose employee has at least one Active direct report (`Employees.ManagerEmployeeId`) is granted
 `Manager`. Roles are only added automatically, never removed automatically.
 
 Facility scope: `Users.AllFacilities` bit plus `UserFacilityScopes(UserId, LocationId)`. A scope on a parent location covers
-all descendants (`fn_UserCanAccessLocation`). Approver lookup for the stage roles `SecurityHead`, `SecurityTeam`,
-`AccessControlTeam` uses facility scope when the user has scopes, and treats `AllFacilities=1` as covering everything.
+all descendants (`fn_UserCanAccessLocation`); card request visibility and stage actions re-check it in the stored
+procedures.
 
 ### Menus
 
 The SPA computes the **top navigation** from the signed-in employee's permissions and roles. It does not use a menu
-catalog endpoint. The navigation is Home; Requests (raise ID card, raise access, My requests); an Approvals hub with
-only the queues the employee can action; ID Card Processing; Access Provisioning; Employees; Admin (Employees & roles,
-Locations, Departments); notifications; and the profile/sign-out menu.
+catalog endpoint. The navigation is Home; Requests (New ID card request, My requests); an Approvals hub with only the
+card queues the employee can action (Manager, HR, Security); ID Card Processing; and the profile/sign-out menu.
 
 | Area | Entry | Access |
 |---|---|---|
 | Home | Dashboard | `Dashboard.View` |
-| Requests | ID card, access request, My requests | `Cards.Request`, `AccessRequests.Create`, `Cards.View` |
-| Approvals | Permission-driven tabs in one hub | Workflow approval permissions |
+| Requests | New ID card request, My requests | `Cards.Request`, `Cards.View` |
+| Approvals | Manager / HR / Security card queues | `Cards.ManagerApprove`, `Cards.HrVerify`, `Cards.SecurityReview` |
 | ID Card Processing | Processing queue | `Cards.Process` |
-| Access Provisioning | Provisioning queue | `Permissions.Provision` |
-| Employees | Read-only directory | `Employees.ViewAll` |
-| Admin | Employees & roles | `Users.Manage` |
-| Admin | Locations and Departments | `Reference.Manage` |
 | Profile | My profile and sign out | Authenticated employee |
 
 ### Test data
@@ -214,60 +214,10 @@ Stepper (web computes it from `requestType` + `status` + `history`): New/Damaged
 ID Card Team, Printing, Ready to Issue, Issued`. Steps before the current one are done; Rejected/Cancelled mark the
 step where it stopped.
 
-### 5.2 Card lifecycle
+### 5.2–5.4 Card lifecycle, access requests, employee lifecycle
 
-`Requested -> Active -> Lost | Blocked | Damaged | Expired | Deactivated` (unchanged). Reporting lost blocks immediately
-(BR-03). One active Permanent card per employee; CardUid unique. Controller sync simulated (`Pending -> Synced`).
-
-### 5.3 Access request (v2)
-
-New columns on `AccessRequests` (guarded): `AccessType NVARCHAR(20) NOT NULL DEFAULT 'Building'` CHECK
-`('Building','WingFloor')`, `BuildingLocationId INT NULL` FK `Locations`, `DurationCode NVARCHAR(20) NULL` CHECK
-`('OneWeek','OneMonth','ThreeMonths','SixMonths','OneYear','Permanent','Custom')`.
-
-Target rules: `Building` -> `locationId = buildingLocationId` and that location's type is `Building`. `WingFloor` ->
-`locationId` is a strict descendant of `buildingLocationId` with type `Floor`, `Wing` or `Zone`. Violations -> 400.
-
-Duplicate rules (create and update) -> 409, matched on the target `locationId` and every location inside it (access to an
-inner wing/floor/zone includes passage through its parents; building access does not cover the areas inside it): the
-employee already has an open request (`Draft`, `Submitted`, `PendingApproval`, `Returned`, `Approved`) for the target or
-an area inside it, or an `Active` permission on the target or an area inside it that expires more than 7 days from now
-(renewal is allowed in the final 7 days). A request for an inner area is allowed while the parent is held or requested.
-
-Reader entry check: at a reader whose location (or an ancestor) is restricted, an active permission grants entry when
-it is on the nearest restricted location at or above the reader, on a location between it and the reader, or on any
-area inside the reader's location. A permission on a building therefore does not open restricted floors/wings/zones
-inside it (`NoPermission`), while a wing permission opens its restricted floor's readers.
-
-Duration: `validFromUtc` defaults to now (must not be earlier than now - 5 minutes, else 400). `validToUtc` is computed
-server-side: OneWeek +7 days, OneMonth +1 month, ThreeMonths +3 months, SixMonths +6 months, OneYear +1 year,
-Permanent +10 years (stored value; UI shows "Permanent"). `Custom` requires `validToUtc` > `validFromUtc` and at most
-1 year later; for non-Custom codes a supplied `validToUtc` is ignored.
-
-Statuses unchanged: `Draft, Submitted, PendingApproval, Approved, Provisioned, Returned, Rejected, Cancelled, Expired`
-(UI label for `Provisioned` is **"Completed"**). Approval stages (exact strings): `Manager`, `SecurityHead`, `Security`,
-`AccessControl`:
-
-| AccessType | stageOrder 1 | stageOrder 2 | stageOrder 3 |
-|---|---|---|---|
-| Building | `Manager` | `SecurityHead` | `AccessControl` |
-| WingFloor | `Manager` | `Security` | `AccessControl` |
-
-Approvers: Manager = the employee's manager's active user (fallback: users with role Manager in scope); SecurityHead =
-users with role SecurityHead; Security = users with role SecurityTeam; AccessControl = users with role AccessControlTeam
-(fallback SystemAdmin). Facility scope as in §4. Data migration: stored stage `FacilityAdmin -> AccessControl`;
-stage CHECK = `('Manager','SecurityHead','Security','AccessControl')`; existing rows default `AccessType='Building'`.
-Return/Reject require comments; the requester's employee cannot approve. After the final `AccessControl` approval the
-status is `Approved`; an `AccessControlTeam` user then provisions (`POST v1/permissions/provision`) -> `Provisioned`.
-Optional shortcut: decision body `provisionNow: true` at the `AccessControl` stage (caller must hold
-`Permissions.Provision`) approves and provisions atomically. Notifications go to the requester and next-stage approvers
-(route `/access-requests/{id}`).
-
-### 5.4 Employee lifecycle
-
-Employee transfer updates department/manager/location, writes `EmployeeHistory`, and suspends permissions outside the
-  new location subtree for review. Deactivate (Exited/Inactive) blocks new requests, deactivates cards, and revokes
-  permissions.
+Deferred to weeks 9–16 (not exposed by this API). The card lifecycle is touched only by the card request workflow in
+§5.1 (MarkPrinted creates the card, Issue activates it, Lost blocks the old card).
 
 ### 5.5 Identity, profile and photos
 
@@ -300,17 +250,22 @@ Employee transfer updates department/manager/location, writes `EmployeeHistory`,
 | `cardRequestActions` | `Approve, Reject, Verify, MarkPrinted, Issue, Cancel` |
 | `damagedReasons` | `Scratched, Broken, RfidNotWorking, CardExpired, PhotoNotVisible` |
 | `bloodGroups` | `A+, A-, B+, B-, AB+, AB-, O+, O-` |
-| `accessTypes` | `Building, WingFloor` |
-| `durationCodes` | `OneWeek, OneMonth, ThreeMonths, SixMonths, OneYear, Permanent, Custom` |
-| `approvalStages` | `Manager, SecurityHead, Security, AccessControl` |
-| `locationTypes` | `Campus, Building, Floor, Wing, Zone` |
+| `employeeTypes` | `Permanent, Contract, Intern, Vendor` |
+| `employmentStatuses` | `Active, Inactive, Exited` |
+| `cardTypes` | `Permanent, Temporary` |
+| `cardStatuses` | `Requested, Active, Lost, Blocked, Damaged, Expired, Deactivated` |
 
 ## 6. Endpoints and DTOs
 
 All payload names below are JSON (camelCase). `P<>` means a paged envelope. **Function** is the Azure Function name
 (the key of the permission map). Existing functions keep their names; v2 functions use `Module_Action` names. The
-permission map supports an "authenticated only" entry (as for `GetMe`). Route constraints: every `{id}` is `{id:int}`
-so that literal segments (`v1/card-requests/queue`, `v1/employees/sync`) never bind to `{id}`.
+permission map supports an "authenticated only" entry (as for `GetMe`). Route constraints: every `{id}` is numeric
+(`{id:int}` for employees, `{id:long}` for card requests) so that the literal segment `v1/card-requests/queue` never
+binds to `{id}`. Unmapped functions are denied (fail closed).
+
+This build exposes exactly 15 functions: GetAuthConfig, GetDevUsers, GetMe, Me_GetProfile, Me_UpdateProfile,
+Me_GetPhoto, Me_PutPhoto, GetLookups, Employees_GetPhoto, SearchCardRequests, CardRequests_Queue, CardRequests_Get,
+CreateCardRequest, CardRequests_Decide and Dashboard_Home.
 
 ### Identity, profile and lookups
 | Method | Route | Function | Permission | Body / query -> data |
@@ -318,7 +273,6 @@ so that literal segments (`v1/card-requests/queue`, `v1/employees/sync`) never b
 | GET | `auth/config` | GetAuthConfig | anonymous | -> `{ mode, tenantId, spaClientId, apiScope, authority }` |
 | GET | `v1/dev/users` | GetDevUsers | anonymous (DevHeader only, else 404) | -> `[{ userId, displayName, email, roles }]` |
 | GET | `v1/me` | GetMe | authenticated | -> `MeDto` |
-| GET | `v1/me/menu` | GetMyMenu | authenticated | -> `[{ menuId, section, sectionOrder, label, icon, route, sortOrder }]` |
 | GET | `v1/me/profile` | Me_GetProfile | authenticated | -> `MyProfileDto` (404 when the user has no employee link) |
 | PUT | `v1/me/profile` | Me_UpdateProfile | authenticated | `UpdateMyProfileRequest` -> `MyProfileDto` (audited `Employee.ProfileUpdate`) |
 | GET | `v1/me/photo` | Me_GetPhoto | authenticated | -> `PhotoDto` (404 when no photo or no employee link) |
@@ -346,54 +300,12 @@ written (null clears), validated per §5.5; no `version` (last write wins).
 `LookupsDto`: `{ departments:[{id,code,name}], locations:[{id,code,name,locationType,parentLocationId,isRestricted}],
 employees:[{id,name,employeeNumber}], users:[{id,name}], employeeTypes,
 employmentStatuses, cardTypes, cardStatuses, cardRequestTypes, cardRequestTypesOffered, cardRequestStatuses,
-cardRequestStages, cardRequestActions, damagedReasons, bloodGroups, accessTypes, durationCodes, accessRequestStatuses,
-approvalStages, permissionStatuses, eventTypes, violationTypes, violationStatuses, severities, incidentTypes,
-incidentStatuses, visitorPassStatuses, locationTypes }` (enumerations are `string[]`, values per §5.6).
+cardRequestStages, cardRequestActions, damagedReasons, bloodGroups }` (enumerations are `string[]`, values per §5.6).
 
-### Employees (read-only directory in the UI)
+### Employee photo (card reviewers)
 | Method | Route | Function | Permission | Body / query -> data |
 |---|---|---|---|---|
-| GET | `v1/employees` | SearchEmployees | Employees.View | `search, employmentStatus, departmentId, locationId, employeeType` -> `P<EmployeeListItem>` |
-| POST | `v1/employees` | CreateEmployee | Employees.Manage | `CreateEmployeeRequest` -> `EmployeeDetail` (API/admin only, no UI) |
-| GET | `v1/employees/{id}` | GetEmployee | Employees.View | -> `EmployeeDetail` (self, team, or ViewAll; otherwise 404) |
-| PUT | `v1/employees/{id}` | UpdateEmployee | Employees.Manage | `UpdateEmployeeRequest` -> `EmployeeDetail` (API/admin only, no UI) |
-| POST | `v1/employees/{id}/transfer` | TransferEmployee | Employees.Transfer | `{ departmentId, managerEmployeeId?, locationId, effectiveDate, reason }` -> `EmployeeDetail` |
-| POST | `v1/employees/{id}/deactivate` | DeactivateEmployee | Employees.Deactivate | `{ employmentStatus: 'Exited'or'Inactive', endDate, reason }` -> `EmployeeDetail` |
-| GET | `v1/employees/{id}/cards` | GetEmployeeCards | Cards.View | -> `Card[]` |
-| GET | `v1/employees/{id}/history` | GetEmployeeHistory | Employees.View | -> `[{ historyId, changeType, summary, effectiveDate, changedByName, changedAtUtc }]` |
 | GET | `v1/employees/{id}/photo` | Employees_GetPhoto | Cards.Process, Cards.HrVerify, Cards.SecurityReview, Cards.ManagerApprove, Employees.ViewAll | -> `PhotoDto` (404 when none; `Cards.ManagerApprove`-only callers see direct reports only) |
-| POST | `v1/employees/sync` | Employees_Sync | Employees.Sync | `EmployeeSyncRequest` -> `{ inserted, updated, deactivated }` |
-
-`EmployeeListItem`: `employeeId, employeeNumber, firstName, lastName, fullName, workEmail, designation, employeeType,
-departmentId, departmentName, managerEmployeeId, managerName, locationId, locationName, employmentStatus, joinDate,
-endDate, activeCardCount, hasPhoto`.
-`EmployeeDetail` = list item + `userId, mobileNumber, address, bloodGroup, emergencyContactName, emergencyContactNumber,
-activePermissionCount, openAccessRequestCount, createdAtUtc, updatedAtUtc, version`.
-`CreateEmployeeRequest`: `employeeNumber, firstName, lastName, workEmail, designation?, employeeType, departmentId,
-managerEmployeeId?, locationId, joinDate, endDate?, userId?`. `UpdateEmployeeRequest`: same without `employeeNumber`,
-plus `version`.
-
-`EmployeeSyncRequest`: `{ employees: [{ employeeNumber, firstName, lastName, workEmail, designation, departmentCode,
-managerEmployeeNumber, locationCode, employeeType, employmentStatus, joinDate, endDate }] }`, 1..500 rows (else 400).
-Upsert by `employeeNumber` via `OPENJSON` in one transaction; managers resolved after all rows are upserted (may
-reference rows in the same batch or existing employees). Unknown `departmentCode`/`locationCode`/
-`managerEmployeeNumber` -> the whole batch fails with 400 listing the row numbers. `employmentStatus` `Exited` or
-`Inactive` on a previously Active employee deactivates the linked user, deactivates Active/Blocked cards and revokes
-permissions (reuses the deactivate logic) and counts in `deactivated`. Grants `Manager` per §4. Audited `Employee.Sync`.
-
-### Cards
-| Method | Route | Function | Permission | Body / query -> data |
-|---|---|---|---|---|
-| GET | `v1/cards` | SearchCards | Cards.View | `search, status, cardType, employeeId` -> `P<Card>` (own cards unless ViewAll) |
-| POST | `v1/cards` | CreateCard | Cards.Issue | `{ employeeId, cardUid, cardType, expiresAtUtc?, cardRequestId? }` -> `Card` (status Requested) |
-| POST | `v1/cards/{id}/activate` | ActivateCard | Cards.Issue | `{ version }` -> `Card` |
-| POST | `v1/cards/{id}/block` | BlockCard | Cards.Block | `{ reason, version }` -> `Card` |
-| POST | `v1/cards/{id}/report-lost` | ReportLostCard | Cards.Block | `{ reason }` -> `Card` (blocks immediately; **no longer creates a card request** — employees raise a `Lost` card request instead) |
-| POST | `v1/cards/{id}/replace` | ReplaceCard | Cards.Issue | `{ newCardUid, reason, version }` -> `Card` (new) |
-| POST | `v1/cards/{id}/deactivate` | DeactivateCard | Cards.Block | `{ reason, version }` -> `Card` |
-
-`Card`: `cardId, maskedCardUid, employeeId, employeeNumber, employeeName, cardType, status, issuedAtUtc, activatedAtUtc,
-expiresAtUtc, blockedAtUtc, blockReason, controllerSyncStatus, replacedByCardId, cardRequestId, version`.
 
 ### Card requests (v2)
 | Method | Route | Function | Permission | Body / query -> data |
@@ -404,8 +316,7 @@ expiresAtUtc, blockedAtUtc, blockReason, controllerSyncStatus, replacedByCardId,
 | POST | `v1/card-requests` | CreateCardRequest | Cards.Request | `CreateCardRequestRequest` -> `CardRequestDetail` |
 | POST | `v1/card-requests/{id}/decision` | CardRequests_Decide | Cards.Request, Cards.ManagerApprove, Cards.HrVerify, Cards.SecurityReview, Cards.Process | `{ action, comments, version }` -> `CardRequestDetail` |
 
-`CardRequests_Decide` replaces the old `DecideCardRequest` function (same route; body field `decision` is renamed
-`action`). Stage-level authorization is re-checked in the SP per §5.1.
+Stage-level authorization is re-checked in the SP per §5.1.
 
 Queue semantics (`CardRequests_Queue`): the caller must hold the stage permission (`Manager`→`Cards.ManagerApprove`,
 `HR`→`Cards.HrVerify`, `Security`→`Cards.SecurityReview`, `IdCardTeam`→`Cards.Process`), else 403. Returns only
@@ -435,52 +346,6 @@ emergencyContactName, emergencyContactNumber, availableActions: string[], histor
 (contact fields are the request snapshot). `CardRequestHistoryItem`: `{ historyId, fromStatus: string|null, toStatus,
 action, comments: string|null, actorUserId, actorName, createdAtUtc }`, ordered by `createdAtUtc` ascending.
 
-### Access requests, approvals, permissions
-| Method | Route | Function | Permission | Body / query -> data |
-|---|---|---|---|---|
-| GET | `v1/access-requests` | SearchAccessRequests | AccessRequests.View | `status, currentStage, accessType, locationId, employeeId, mine, search` -> `P<AccessRequest>` |
-| POST | `v1/access-requests` | CreateAccessRequest | AccessRequests.Create | `CreateAccessRequestRequest` -> `AccessRequestDetail` |
-| GET | `v1/access-requests/{id}` | GetAccessRequest | AccessRequests.View | -> `AccessRequestDetail` |
-| PUT | `v1/access-requests/{id}` | UpdateAccessRequest | AccessRequests.Create | `CreateAccessRequestRequest` without `employeeId`/`submit`, plus `version` (Draft/Returned only) |
-| POST | `v1/access-requests/{id}/submit` | SubmitAccessRequest | AccessRequests.Create | `{ version }` -> `AccessRequestDetail` |
-| POST | `v1/access-requests/{id}/cancel` | CancelAccessRequest | AccessRequests.Create | `{ reason, version }` -> `AccessRequestDetail` |
-| GET | `v1/approvals/pending` | GetPendingApprovals | Approvals.Decide | `stage?` (`Manager`, `SecurityHead`, `Security`, `AccessControl`; omitted = all), `search, page, pageSize` -> `P<PendingApproval>` (tasks assigned to caller) |
-| POST | `v1/approvals/{accessRequestId}/decision` | DecideApproval | Approvals.Decide | `{ decision: 'Approve'or'Return'or'Reject', comments, version, provisionNow?: boolean }` -> `AccessRequestDetail` |
-| GET | `v1/approvals/team` | Approvals_Team | Approvals.Team | `requestKind?` (`Card`/`Access`), `status?, search, page, pageSize` -> `P<TeamRequestItem>` |
-| GET | `v1/permissions` | SearchPermissions | Permissions.View | `status, locationId, employeeId, expiringWithinDays` -> `P<AccessPermission>` |
-| POST | `v1/permissions/provision` | ProvisionPermission | Permissions.Provision | `{ accessRequestId }` -> `AccessPermission` |
-| POST | `v1/permissions/{id}/revoke` | RevokePermission | Permissions.Revoke | `{ reason }` -> `AccessPermission` |
-
-The Access Provisioning page lists `GET v1/access-requests?status=Approved` (AccessControlTeam holds
-`AccessRequests.ViewAll`).
-
-`CreateAccessRequestRequest`: `{ employeeId?: number, accessType: 'Building'|'WingFloor', buildingLocationId: number,
-locationId: number, durationCode: DurationCode, validFromUtc?: string, validToUtc?: string (Custom only),
-justification: string (10..1000) }` (rules §5.3). This endpoint creates and submits the request immediately;
-`submit` is not a request-body field. The wire name `justification` maps to the response/SQL name
-`businessJustification`. The timestamp wire names are `validFromUtc` and `validToUtc` (the change spec's
-`validFrom`/`validTo` are shorthand).
-
-`AccessRequest`: `accessRequestId, requestNumber (EAW-yyyy-nnnnnn), employeeId, employeeName, employeeNumber,
-accessType, buildingLocationId, buildingLocationName, locationId, locationName, locationCode, isRestricted, durationCode,
-requesterUserId, requesterName, businessJustification, validFromUtc, validToUtc, status, currentStage,
-currentApproverNames, submittedAtUtc, createdAtUtc, updatedAtUtc, version`.
-`AccessRequestDetail` = `AccessRequest` + `approvals: [{ approvalId, stage, stageOrder, assignedToNames, decidedByName,
-decision ('Pending'|'Approved'|'Returned'|'Rejected'|'Skipped'), comments, decidedAtUtc }]`, `permissionId,
-permissionStatus, canEdit, canSubmit, canCancel, canDecide, canProvision`.
-`PendingApproval`: `accessRequestId, requestNumber, employeeName, employeeNumber, accessType, buildingLocationName,
-locationName, isRestricted, durationCode, stage, businessJustification, validFromUtc, validToUtc, submittedAtUtc,
-ageHours, version`.
-`TeamRequestItem` (caller's direct reports, all statuses, newest first): `{ requestKind: 'Card'|'Access', requestId,
-requestNumber, requestType (card requestType or accessType), employeeId, employeeName, employeeNumber, status,
-currentStage, submittedAtUtc, route }` (`route` = `/cards/requests/{id}` or `/access-requests/{id}`).
-`AccessPermission`: `permissionId, employeeId, employeeName, employeeNumber, locationId, locationName, accessRequestId,
-requestNumber, validFromUtc, validToUtc, status, provisionedByName, provisionedAtUtc, revokedAtUtc, revokeReason,
-controllerSyncStatus`.
-
-RFID monitoring, violations, incidents, blacklist management and visitor management are not part of the simplified API
-or UI surface.
-
 ### Home dashboard (v2)
 | Method | Route | Function | Permission | Data |
 |---|---|---|---|---|
@@ -490,72 +355,31 @@ or UI surface.
 
 ```
 {
-  myRequests: { open: number, closed: number, recent: HomeWorkItem[] },   // always present; caller's own card + access requests, recent = newest 5
-  pendingManager:      QueueSummary | null,  // Cards.ManagerApprove: card PendingManager actionable by caller + access requests at stage Manager assigned to caller
-  pendingHr:           QueueSummary | null,  // Cards.HrVerify: card PendingHR
-  pendingSecurity:     QueueSummary | null,  // Cards.SecurityReview: card PendingSecurity
-  pendingIdCard:       QueueSummary | null,  // Cards.Process: card PendingIdCardTeam + Printing + ReadyToIssue
-  pendingAccessReview: QueueSummary | null,  // Approvals.Decide: access approvals assigned to caller at SecurityHead/Security/AccessControl
-  pendingProvisioning: QueueSummary | null,  // Permissions.Provision: access requests with status Approved in scope
-  teamRequests:        QueueSummary | null,  // Approvals.Team: open card + access requests of direct reports
-  reports: { cardsIssuedThisMonth: number, accessGrantedThisMonth: number, openRequests: number } | null  // Reports.View, scoped
+  myRequests: { open: number, closed: number, recent: HomeWorkItem[] },   // always present; caller's own requests, recent = newest 5
+  pendingManager:  QueueSummary | null,  // Cards.ManagerApprove: card PendingManager actionable by caller
+  pendingHr:       QueueSummary | null,  // Cards.HrVerify: card PendingHR
+  pendingSecurity: QueueSummary | null,  // Cards.SecurityReview: card PendingSecurity
+  pendingIdCard:   QueueSummary | null   // Cards.Process: card PendingIdCardTeam + Printing + ReadyToIssue
 }
-QueueSummary = { count: number, route: string, top: HomeWorkItem[] }       // top = oldest 5 (newest 5 for teamRequests)
-HomeWorkItem = { requestKind: 'Card'|'Access', requestId, requestNumber, requestType, employeeName, employeeNumber,
+QueueSummary = { count: number, route: string, top: HomeWorkItem[] }       // top = oldest 5
+HomeWorkItem = { requestKind: 'Card', requestId, requestNumber, requestType, employeeName, employeeNumber,
                  status, currentStage, submittedAtUtc, route }
 ```
 
 Section routes: pendingManager `/approvals/manager`, pendingHr `/approvals/hr`, pendingSecurity `/approvals/security`,
-pendingIdCard `/approvals/id-card`, pendingAccessReview `/approvals/access`, pendingProvisioning `/permissions/provision`,
-teamRequests `/approvals/team`. Item routes `/cards/requests/{id}` or `/access-requests/{id}`. `open` counts card
-requests not in `Closed/Rejected/Cancelled` plus access requests in `Draft, Submitted, PendingApproval, Returned,
-Approved`; `closed` counts the rest. `cardsIssuedThisMonth` = card requests moved to `Closed` this UTC month;
-`accessGrantedThisMonth` = permissions provisioned this UTC month; `openRequests` = open card + access requests in scope.
-
-### Activity and notifications
-| Method | Route | Permission | Data |
-|---|---|---|---|
-| GET | `v1/dashboard/my-work` | Dashboard.View | `[{ itemType, referenceId, referenceNumber, title, status, createdAtUtc, route }]` |
-| GET | `v1/dashboard/activity?top=15` | Dashboard.View | `[{ auditLogId, action, entityType, entityId, actorName, summary, occurredAtUtc }]` |
-| GET | `v1/audit-logs` | Audit.View | `from, to, actorUserId, action, entityType, entityId, search` -> `P<AuditLog>` |
-| GET | `v1/audit-logs/timeline?entityType=&entityId=` | authenticated + entity read access | -> `AuditLog[]` |
-| GET | `v1/notifications` | authenticated | `unreadOnly` -> `P<Notification>` |
-| GET | `v1/notifications/unread-count` | authenticated | -> `{ count }` |
-| POST | `v1/notifications/{id}/read` | authenticated | -> `true` |
-| POST | `v1/notifications/read-all` | authenticated | -> `{ count }` |
-
-`AuditLog`: `auditLogId, actorUserId, actorName, action, entityType, entityId, summary, beforeJson, afterJson, reason,
-occurredAtUtc, correlationId, ipAddress`. `Notification`: `notificationId, type, title, message, relatedEntityType,
-relatedEntityId, route, createdAtUtc, readAtUtc`.
-
-### Administration
-| Method | Route | Permission | Body -> data |
-|---|---|---|---|
-| GET | `v1/admin/users` | Users.Manage | `search, isActive, page, pageSize` -> `P<AdminUser>`; rows are employee-backed and may have `userId: null` before first sign-in |
-| PUT | `v1/admin/employees/{employeeId}` | Users.Manage | `{ roles: string[], managerEmployeeId?, departmentId?, designation?, locationId?, isActive }` -> `AdminUser`; `Employee` is always retained and an account is linked or created by work email |
-| GET/POST | `v1/departments` | Employees.View / Reference.Manage | -> `Department[]` / `{ departmentCode, departmentName, headUserId?, isActive }` |
-| PUT | `v1/departments/{id}` | Reference.Manage | same -> `Department` |
-| GET/POST | `v1/locations` | authenticated / Reference.Manage | -> `Location[]` / `{ parentLocationId?, locationCode, locationName, locationType, isRestricted, isActive, timeZone }` |
-| PUT | `v1/locations/{id}` | Reference.Manage | same -> `Location` |
-
-`AdminUser`: `userId?`, `employeeId`, `employeeNumber`, `displayName`, `email`, `roles`, `isActive`, `lastLoginAtUtc`,
-`departmentId`, `departmentName`, `managerEmployeeId`, `managerName`, `designation`, `locationId`, `locationName`.
-Facility scope is preserved by the API when role assignments are saved. `Department`: `departmentId, departmentCode, departmentName,
-headUserId, headUserName, isActive, employeeCount`. `Location`: `locationId, parentLocationId, parentLocationName,
-locationCode, locationName, locationType, isRestricted, isActive, timeZone, path`.
+pendingIdCard `/approvals/id-card` (the SPA redirects it to `/id-card-processing`). Item routes `/cards/requests/{id}`.
+`open` counts card requests not in `Closed/Rejected/Cancelled`; `closed` counts the rest. `usp_Dashboard_Home` also
+returns sections for the later modules (access review, provisioning, team requests, reports); the API ignores them.
 
 ## 7. UI and theme
 
-* **Top navigation only** (no side nav). Home; Requests (raise ID card, raise access, My requests); permission-driven
-  Approvals hub; ID Card Processing; Access Provisioning; Employees; and Admin (Employees & roles, Locations,
-  Departments). Notifications and the employee profile/sign-out menu are on the right. Navigation is computed by the
-  SPA from permissions and roles; `v1/me/menu` is not used by the simplified UI.
+* **Top navigation only** (no side nav). Home; Requests (New ID card request, My requests); permission-driven
+  Approvals hub (Manager, HR, Security card queues); ID Card Processing. The employee profile/sign-out menu is on the
+  right. Navigation is computed by the SPA from permissions and roles.
 * Scientific palette ("Lab Spectrum"): primary deep ocean `#0B3C5D`, secondary teal `#0FA3B1`, accent cyan `#3DDCF2`,
   violet highlight `#5B5BD6`, success `#1B998B`, warning `#F2A541`, danger `#D7263D`, surface `#F4F8FB`, ink `#10212E`.
   App bar gradient `linear-gradient(90deg,#0B3C5D,#0E6E83 60%,#0FA3B1)`. Font: Inter / Roboto. Tabular data uses
-  `font-variant-numeric: tabular-nums`. Status chips use the colour plus icon and text (not colour alone); tones per §5.1
-  (access: Pending*/Submitted/Returned warning, Approved info, Provisioned "Completed" success, Rejected danger,
-  Cancelled/Expired/Draft neutral).
+  `font-variant-numeric: tabular-nums`. Status chips use the colour plus icon and text (not colour alone);   tones per §5.1.
 * Consistent page header, cards, spacing; forms use a 2-column responsive grid (1 column below `md`); mobile
   responsive with no horizontal overflow; 0 console errors.
 * Every screen handles loading, empty, error (with correlationId), validation, and success states.
@@ -564,19 +388,15 @@ locationCode, locationName, locationType, isRestricted, isActive, timeZone, path
 
 | Route | Page | Data |
 |---|---|---|
-| `/dashboard` | Home: employee summary, Request ID card / Request access actions, recent requests and role-specific pending queues | `v1/dashboard/home` |
+| `/login` | Sign in (MSAL, or DevHeader user picker locally) | `auth/config`, `v1/dev/users`, `v1/me` |
+| `/dashboard` | Home: employee summary, Request ID card action, recent requests and role-specific pending queues | `v1/dashboard/home` |
+| `/profile` | My profile and photo | `v1/me/profile`, `v1/me/photo` |
 | `/cards/requests/new` | Raise an ID card request | `v1/me/profile`, `v1/me/photo`, `v1/lookups`, `POST v1/card-requests` |
-| `/access-requests/new` | Raise building or wing/floor access request | `v1/lookups`, `POST v1/access-requests` |
-| `/my-requests` | Employee's ID card and access requests | `v1/card-requests`, `v1/access-requests` |
-| `/cards/requests/:id`, `/access-requests/:id` | Request detail, stage progress and available actions | Request detail endpoints |
-| `/approvals` | Permission-driven approval tabs in one hub | `v1/card-requests/queue`, `v1/approvals/pending`, `v1/approvals/team` |
+| `/my-requests` | Employee's ID card requests | `v1/card-requests?mine=true` |
+| `/cards/requests/:id` | Request detail, stage progress, reviewer photo and available actions | `v1/card-requests/{id}`, `v1/employees/{id}/photo`, `POST v1/card-requests/{id}/decision` |
+| `/approvals/manager`, `/approvals/hr`, `/approvals/security` | Card approval queues | `v1/card-requests/queue?stage=Manager|HR|Security` |
 | `/id-card-processing` | ID card processing queue | `v1/card-requests/queue?stage=IdCardTeam` |
-| `/permissions/provision` | Access provisioning queue | `v1/access-requests`, `POST v1/permissions/provision` |
-| `/employees` | Read-only employee directory | `v1/employees` |
-| `/admin/employees` | Employees & roles; organization data and role assignment | `GET v1/admin/users`, `PUT v1/admin/employees/{employeeId}` |
-| `/admin/locations`, `/admin/departments` | Location hierarchy and departments | `v1/locations`, `v1/departments` |
-| `/profile`, `/notifications` | Employee profile and notifications | `v1/me/profile`, `v1/me/photo`, `v1/notifications` |
 
-Removed from the application UI: RFID monitoring, violations, incidents, blacklist, visitors, reports, audit screens,
-card inventory, role editor, readers and settings. Employee creation remains in HRMS/Entra; the employee directory is
-read-only in EIWAMS.
+Scheduled for weeks 9–16 (not in this build): access requests and provisioning, team requests, employee directory,
+notifications, administration (employees & roles, locations, departments), audit and reports, card inventory, RFID
+monitoring, violations, incidents, blacklist and visitors. Employee creation remains in HRMS/Entra.

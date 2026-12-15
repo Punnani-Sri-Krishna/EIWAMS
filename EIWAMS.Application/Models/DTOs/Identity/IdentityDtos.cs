@@ -131,23 +131,6 @@ public sealed class EntraUserDto
     public bool IsActive { get; set; }
 }
 
-public sealed class MenuItemDto
-{
-    public int MenuId { get; set; }
-
-    public string Section { get; set; } = string.Empty;
-
-    public int SectionOrder { get; set; }
-
-    public string Label { get; set; } = string.Empty;
-
-    public string? Icon { get; set; }
-
-    public string Route { get; set; } = string.Empty;
-
-    public int SortOrder { get; set; }
-}
-
 public sealed class CodeLookupDto
 {
     public int Id { get; set; }
@@ -219,56 +202,4 @@ public sealed class LookupsDto
     public IReadOnlyList<string> DamagedReasons { get; set; } = [];
 
     public IReadOnlyList<string> BloodGroups { get; set; } = [];
-
-    public IReadOnlyList<string> AccessTypes { get; set; } = [];
-
-    public IReadOnlyList<string> DurationCodes { get; set; } = [];
-
-    public IReadOnlyList<string> AccessRequestStatuses { get; set; } = [];
-
-    public IReadOnlyList<string> ApprovalStages { get; set; } = [];
-
-    public IReadOnlyList<string> PermissionStatuses { get; set; } = [];
-
-    public IReadOnlyList<string> EventTypes { get; set; } = [];
-
-    public IReadOnlyList<string> ViolationTypes { get; set; } = [];
-
-    public IReadOnlyList<string> ViolationStatuses { get; set; } = [];
-
-    public IReadOnlyList<string> Severities { get; set; } = [];
-
-    public IReadOnlyList<string> IncidentTypes { get; set; } = [];
-
-    public IReadOnlyList<string> IncidentStatuses { get; set; } = [];
-
-    public IReadOnlyList<string> VisitorPassStatuses { get; set; } = [];
-
-    public IReadOnlyList<string> LocationTypes { get; set; } = [];
-}
-
-public sealed class NotificationDto
-{
-    public long NotificationId { get; set; }
-
-    public string Type { get; set; } = string.Empty;
-
-    public string Title { get; set; } = string.Empty;
-
-    public string Message { get; set; } = string.Empty;
-
-    public string? RelatedEntityType { get; set; }
-
-    public string? RelatedEntityId { get; set; }
-
-    public string? Route { get; set; }
-
-    public DateTime CreatedAtUtc { get; set; }
-
-    public DateTime? ReadAtUtc { get; set; }
-}
-
-public sealed class NotificationQuery : Common.PagedQuery
-{
-    public bool? UnreadOnly { get; set; }
 }

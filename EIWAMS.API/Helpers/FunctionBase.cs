@@ -49,8 +49,6 @@ public sealed class UtcDateTimeConverter : JsonConverter<DateTime>
 /// <summary>Shared helpers for HTTP functions: query binding, body validation and response envelopes.</summary>
 public abstract class FunctionBase
 {
-    private const string DateFormat = "yyyy-MM-dd";
-
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
     private readonly IServiceProvider _services;
@@ -71,9 +69,6 @@ public abstract class FunctionBase
 
     protected static IActionResult Created<T>(T? data)
         => new ObjectResult(ApiResponse<T>.Ok(ApiMessages.Created, data)) { StatusCode = StatusCodes.Status201Created };
-
-    protected static IActionResult Csv(string fileName, byte[] content)
-        => new CsvFileResult(content) { FileDownloadName = fileName };
 
     /// <summary>Binds query string values to <typeparamref name="T"/> (case-insensitive). Invalid values return 400.</summary>
     public static T BindQuery<T>(HttpRequest req)
@@ -96,17 +91,10 @@ public abstract class FunctionBase
             property.SetValue(result, value);
         }
 
-        if (typeof(T).GetProperty("From")?.GetValue(result) is DateTime from
-            && typeof(T).GetProperty("To")?.GetValue(result) is DateTime to
-            && from > to)
-        {
-            throw AppException.Validation(ApiMessages.InvalidDateRange);
-        }
-
         return result;
     }
 
-    protected static string? QueryValue(HttpRequest req, string name)
+    private static string? QueryValue(HttpRequest req, string name)
     {
         string raw = req.Query.FirstOrDefault(q => string.Equals(q.Key, name, StringComparison.OrdinalIgnoreCase)).Value.ToString();
         return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
@@ -133,20 +121,6 @@ public abstract class FunctionBase
 
         await ValidateAsync(body);
         return body;
-    }
-
-    /// <summary>Reads an optional JSON body; an empty body yields a new (validated) instance.</summary>
-    protected async Task<T> ReadOptionalBodyAsync<T>(HttpRequest req)
-        where T : class, new()
-    {
-        if (req.ContentLength is null or 0 && !req.Headers.TransferEncoding.Any())
-        {
-            var empty = new T();
-            await ValidateAsync(empty);
-            return empty;
-        }
-
-        return await ReadBodyAsync<T>(req);
     }
 
     private async Task ValidateAsync<T>(T body)
@@ -203,36 +177,8 @@ public abstract class FunctionBase
             return false;
         }
 
-        if (target == typeof(DateTime))
-        {
-            if (DateTime.TryParseExact(raw, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime d)
-                || DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out d))
-            {
-                value = DateTime.SpecifyKind(d, DateTimeKind.Utc);
-                return true;
-            }
-
-            return false;
-        }
-
-        if (target == typeof(DateOnly) && DateOnly.TryParseExact(raw, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
-        {
-            value = date;
-            return true;
-        }
-
         return false;
     }
 
     private static string ToCamel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
-
-    /// <summary>CSV download that lets a cross-origin SPA read the file name.</summary>
-    private sealed class CsvFileResult(byte[] content) : FileContentResult(content, HttpConstants.CsvContentType)
-    {
-        public override Task ExecuteResultAsync(ActionContext context)
-        {
-            context.HttpContext.Response.Headers[HttpConstants.AccessControlExposeHeadersHeader] = HttpConstants.ContentDispositionHeader;
-            return base.ExecuteResultAsync(context);
-        }
-    }
 }

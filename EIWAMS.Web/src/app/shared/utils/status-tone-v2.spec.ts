@@ -10,11 +10,4 @@ describe('v2 workflow status presentation', () => {
     expect(statusLabel('Closed', 'card-request')).toBe('Issued');
     expect(statusTone('Closed', 'card-request')).toBe('success');
   });
-
-  it('labels provisioned access as completed and keeps approval pending states visible', () => {
-    expect(statusLabel('Provisioned', 'access-request')).toBe('Completed');
-    expect(statusTone('Provisioned', 'access-request')).toBe('success');
-    expect(statusTone('PendingApproval', 'access-request')).toBe('warning');
-    expect(statusTone('Approved', 'access-request')).toBe('info');
-  });
 });

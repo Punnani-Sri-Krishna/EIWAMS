@@ -53,10 +53,7 @@ export class ApprovalsHubComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly work = inject(WorkCountsService);
   readonly counts = this.work.counts;
-  readonly tabs = computed(() => {
-    const u = this.session.user();
-    return approvalTabs({ has: (p) => this.session.hasPermission(p), roles: u?.roles ?? [] });
-  });
+  readonly tabs = computed(() => approvalTabs({ has: (p) => this.session.hasPermission(p) }));
 
   ngOnInit(): void {
     this.work.refresh();

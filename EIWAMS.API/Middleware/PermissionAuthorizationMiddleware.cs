@@ -18,69 +18,22 @@ public sealed class PermissionAuthorizationMiddleware(RateLimiter rateLimiter) :
 {
     public static readonly IReadOnlyDictionary<string, string[]> RequiredPermissions = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
-        // Employees
-        ["SearchEmployees"] = [P.EmployeesView, P.EmployeesViewAll],
-        ["CreateEmployee"] = [P.EmployeesManage],
-        ["GetEmployee"] = [P.EmployeesView, P.EmployeesViewAll],
-        ["UpdateEmployee"] = [P.EmployeesManage],
-        ["TransferEmployee"] = [P.EmployeesTransfer],
-        ["DeactivateEmployee"] = [P.EmployeesDeactivate],
-        ["GetEmployeeCards"] = [P.CardsView, P.CardsViewAll],
-        ["GetEmployeeHistory"] = [P.EmployeesView, P.EmployeesViewAll],
+        // Employee photo (card reviewers)
         ["Employees_GetPhoto"] = [P.CardsProcess, P.CardsHrVerify, P.CardsSecurityReview, P.CardsManagerApprove, P.EmployeesViewAll],
-        ["Employees_Sync"] = [P.EmployeesSync],
 
-        // Cards
-        ["SearchCards"] = [P.CardsView, P.CardsViewAll],
-        ["CreateCard"] = [P.CardsIssue],
-        ["ActivateCard"] = [P.CardsIssue],
-        ["BlockCard"] = [P.CardsBlock],
-        ["ReportLostCard"] = [P.CardsRequest, P.CardsBlock],
-        ["ReplaceCard"] = [P.CardsIssue],
-        ["DeactivateCard"] = [P.CardsBlock],
+        // ID card requests
         ["SearchCardRequests"] = [P.CardsView, P.CardsViewAll],
         ["CreateCardRequest"] = [P.CardsRequest],
         ["CardRequests_Queue"] = [P.CardsManagerApprove, P.CardsHrVerify, P.CardsSecurityReview, P.CardsProcess],
         ["CardRequests_Get"] = [P.CardsView, P.CardsViewAll, P.CardsManagerApprove, P.CardsHrVerify, P.CardsSecurityReview, P.CardsProcess, P.ApprovalsTeam],
         ["CardRequests_Decide"] = [P.CardsRequest, P.CardsManagerApprove, P.CardsHrVerify, P.CardsSecurityReview, P.CardsProcess],
 
-        // Access requests, approvals, permissions
-        ["SearchAccessRequests"] = [P.AccessRequestsView, P.AccessRequestsViewAll],
-        ["CreateAccessRequest"] = [P.AccessRequestsCreate],
-        ["GetAccessRequest"] = [P.AccessRequestsView, P.AccessRequestsViewAll, P.ApprovalsDecide],
-        ["UpdateAccessRequest"] = [P.AccessRequestsCreate],
-        ["SubmitAccessRequest"] = [P.AccessRequestsCreate],
-        ["CancelAccessRequest"] = [P.AccessRequestsCreate],
-        ["GetPendingApprovals"] = [P.ApprovalsDecide],
-        ["Approvals_Team"] = [P.ApprovalsTeam],
-        ["DecideApproval"] = [P.ApprovalsDecide],
-        ["SearchPermissions"] = [P.PermissionsView],
-        ["ProvisionPermission"] = [P.PermissionsProvision],
-        ["RevokePermission"] = [P.PermissionsRevoke],
-
-        // Dashboard and audit
+        // Dashboard
         ["Dashboard_Home"] = [P.DashboardView],
-        ["GetDashboardMyWork"] = [P.DashboardView],
-        ["GetDashboardActivity"] = [P.DashboardView],
-        ["SearchAuditLogs"] = [P.AuditView],
-        ["GetAuditTimeline"] = [P.AuditView],
-
-        // User administration and reference data
-        ["GetAdminUsers"] = [P.UsersManage],
-        ["UpdateAdminEmployee"] = [P.UsersManage],
-        ["GetDepartments"] = [P.EmployeesView, P.EmployeesViewAll, P.ReferenceManage],
-        ["CreateDepartment"] = [P.ReferenceManage],
-        ["UpdateDepartment"] = [P.ReferenceManage],
-        ["GetLocations"] = [P.EmployeesView, P.EmployeesViewAll, P.ReferenceManage],
-        ["CreateLocation"] = [P.ReferenceManage],
-        ["UpdateLocation"] = [P.ReferenceManage],
     };
 
-    /// <summary>Functions throttled per user (fixed one-minute window): function name to max calls per window.</summary>
-    public static readonly IReadOnlyDictionary<string, int> RateLimits = new Dictionary<string, int>(StringComparer.Ordinal)
-    {
-        ["ReportLostCard"] = 10,
-    };
+    /// <summary>Functions throttled per user (fixed one-minute window): function name to max calls per window. None in this build.</summary>
+    public static readonly IReadOnlyDictionary<string, int> RateLimits = new Dictionary<string, int>(StringComparer.Ordinal);
 
     private static readonly HashSet<string> NoPermissionRequired = new(HttpConstants.NoPermissionFunctions, StringComparer.Ordinal);
 

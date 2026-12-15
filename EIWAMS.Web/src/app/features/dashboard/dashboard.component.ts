@@ -6,12 +6,11 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/models/api.models';
-import { approvalTabs } from '../../core/navigation/nav';
 import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { WorkCountsService } from '../../core/services/work-counts.service';
 import { KIT_IMPORTS } from '../approvals/kit/ui.components';
-import { HomeDashboardDto, HomeWorkItem, waitingCards, waitingTotal } from './dashboard.models';
+import { HomeDashboardDto, waitingCards, waitingTotal } from './dashboard.models';
 
 /** Home (SIMPLIFY-SPEC §D): who I am, what I can request, my recent requests and what is waiting for me. */
 @Component({
@@ -33,8 +32,7 @@ export class DashboardComponent {
   protected readonly user = this.session.user;
   protected readonly hasEmployee = computed(() => typeof this.user()?.employeeId === 'number');
   protected readonly canRequestCard = computed(() => this.hasEmployee() && this.session.hasPermission('Cards.Request'));
-  protected readonly canRequestAccess = computed(() => this.hasEmployee() && this.session.hasPermission('AccessRequests.Create'));
-  protected readonly canSeeMyRequests = computed(() => this.session.hasAny(['Cards.View', 'AccessRequests.View']));
+  protected readonly canSeeMyRequests = computed(() => this.session.hasPermission('Cards.View'));
   protected readonly initials = computed(() =>
     (this.user()?.displayName ?? '?')
       .split(/\s+/)
@@ -48,12 +46,8 @@ export class DashboardComponent {
     return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   });
 
-  protected readonly recent = computed(() => this.home()?.myRequests?.recent ?? []);
-  protected readonly waiting = computed(() => {
-    const u = this.user();
-    const hasAccessTab = approvalTabs({ has: (p) => this.session.hasPermission(p), roles: u?.roles ?? [] }).some((t) => t.key === 'access');
-    return waitingCards(this.home(), hasAccessTab);
-  });
+  protected readonly recent = computed(() => (this.home()?.myRequests?.recent ?? []).filter((r) => r.requestKind === 'Card'));
+  protected readonly waiting = computed(() => waitingCards(this.home()));
   protected readonly waitingTotal = computed(() => waitingTotal(this.waiting()));
 
   constructor() {
@@ -74,9 +68,5 @@ export class DashboardComponent {
         this.loading.set(false);
       },
     });
-  }
-
-  protected statusKind(item: HomeWorkItem): 'card-request' | 'access-request' {
-    return item.requestKind === 'Card' ? 'card-request' : 'access-request';
   }
 }

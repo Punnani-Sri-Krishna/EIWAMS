@@ -67,13 +67,6 @@ public abstract class RepositoryBase
             return await map(grid);
         });
 
-    protected Task<TResult> ExecuteReaderAsync<TResult>(string procedure, object? parameters, Func<IDataReader, Task<TResult>> map)
-        => RunAsync(async c =>
-        {
-            using IDataReader reader = await c.ExecuteReaderAsync(Command(procedure, parameters));
-            return await map(reader);
-        });
-
     private static CommandDefinition Command(string procedure, object? parameters)
         => new(procedure, parameters, commandType: CommandType.StoredProcedure, commandTimeout: CommandTimeoutSeconds);
 

@@ -13,9 +13,6 @@ export interface HomeCounts {
   pendingHr: QueueCount | null;
   pendingSecurity: QueueCount | null;
   pendingIdCard: QueueCount | null;
-  pendingAccessReview: QueueCount | null;
-  pendingProvisioning: QueueCount | null;
-  teamRequests: QueueCount | null;
 }
 
 export type WorkCounts = Record<WorkCountKey, number>;
@@ -26,10 +23,7 @@ export function toWorkCounts(home: Partial<HomeCounts> | null | undefined): Work
     manager: n(home?.pendingManager),
     hr: n(home?.pendingHr),
     security: n(home?.pendingSecurity),
-    access: n(home?.pendingAccessReview),
     idCard: n(home?.pendingIdCard),
-    provisioning: n(home?.pendingProvisioning),
-    team: n(home?.teamRequests),
   };
 }
 

@@ -4,15 +4,8 @@ import { authGuard } from './core/auth/auth.guard';
 import { permissionGuard } from './core/auth/permission.guard';
 import { ShellComponent } from './layout/shell/shell.component';
 
-const guarded = (path: string, permissions: string[], load: Routes[number]['loadChildren']): Routes[number] => ({
-  path,
-  canActivate: [permissionGuard],
-  data: { permissions },
-  loadChildren: load,
-});
-
 /** Approval queue permissions (any-of) for the Approvals page. */
-const APPROVAL_PERMISSIONS = ['Cards.ManagerApprove', 'Approvals.Team', 'Cards.HrVerify', 'Cards.SecurityReview', 'Approvals.Decide'];
+const APPROVAL_PERMISSIONS = ['Cards.ManagerApprove', 'Cards.HrVerify', 'Cards.SecurityReview'];
 
 export const routes: Routes = [
   { path: 'login', title: 'Sign in | EIWAMS', loadComponent: () => import('./features/auth/login.component').then((m) => m.LoginComponent) },
@@ -43,17 +36,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/profile/profile.component').then((m) => m.ProfileComponent),
       },
       {
-        path: 'notifications',
-        title: 'Notifications | EIWAMS',
-        canActivate: [permissionGuard],
-        data: { permissions: ['Dashboard.View'] },
-        loadComponent: () => import('./features/notifications/notifications.component').then((m) => m.NotificationsComponent),
-      },
-      {
         path: 'my-requests',
         title: 'My requests | EIWAMS',
         canActivate: [permissionGuard],
-        data: { permissions: ['Cards.View', 'AccessRequests.View'] },
+        data: { permissions: ['Cards.View'] },
         loadComponent: () => import('./features/my-requests/my-requests.component').then((m) => m.MyRequestsComponent),
       },
       {
@@ -75,7 +61,6 @@ export const routes: Routes = [
             'Cards.HrVerify',
             'Cards.SecurityReview',
             'Cards.Process',
-            'Approvals.Team',
           ],
         },
         loadComponent: () => import('./features/card-requests/card-request-detail.component').then((m) => m.CardRequestDetailComponent),
@@ -94,8 +79,6 @@ export const routes: Routes = [
         },
         loadComponent: () => import('./features/card-requests/card-queue.component').then((m) => m.CardQueueComponent),
       },
-      guarded('employees', ['Employees.View', 'Employees.ViewAll'], () => import('./features/employees/employees.routes')),
-      guarded('access-requests', ['AccessRequests.View', 'AccessRequests.ViewAll', 'AccessRequests.Create', 'Approvals.Decide', 'Approvals.Team', 'Permissions.Provision'], () => import('./features/access-requests/access-requests.routes')),
       { path: 'approvals/id-card', redirectTo: 'id-card-processing' },
       {
         path: 'approvals',
@@ -103,8 +86,6 @@ export const routes: Routes = [
         data: { permissions: APPROVAL_PERMISSIONS },
         canActivate: [permissionGuard],
       },
-      guarded('permissions', ['Permissions.Provision'], () => import('./features/permissions/permissions.routes')),
-      { path: 'admin', loadChildren: () => import('./features/admin/admin.routes') },
     ],
   },
   {

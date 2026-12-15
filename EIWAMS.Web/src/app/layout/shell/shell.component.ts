@@ -1,31 +1,16 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { filter } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
-import { PagedResult } from '../../core/models/api.models';
 import { NavEntry, buildNav } from '../../core/navigation/nav';
-import { ApiService } from '../../core/services/api.service';
 import { SessionService } from '../../core/services/session.service';
 import { WorkCountsService } from '../../core/services/work-counts.service';
-
-export interface ShellNotification {
-  notificationId: number;
-  type: string;
-  title: string;
-  message: string;
-  route: string | null;
-  createdAtUtc: string;
-  readAtUtc: string | null;
-}
 
 const POLL_MS = 60_000;
 
@@ -42,15 +27,14 @@ const ROLE_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-shell',
   imports: [
-    RouterOutlet, RouterLink, RouterLinkActive, DatePipe,
-    MatBadgeModule, MatButtonModule, MatDividerModule, MatIconModule, MatMenuModule, MatTooltipModule,
+    RouterOutlet, RouterLink, RouterLinkActive,
+    MatButtonModule, MatDividerModule, MatIconModule, MatMenuModule,
   ],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ShellComponent implements OnInit {
-  private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -61,7 +45,7 @@ export class ShellComponent implements OnInit {
   readonly nav = computed<NavEntry[]>(() => {
     const u = this.user();
     const perms = new Set(u?.permissions ?? []);
-    return buildNav({ has: (p) => perms.has(p), roles: u?.roles ?? [] });
+    return buildNav({ has: (p) => perms.has(p) });
   });
   readonly roleText = computed(() => (this.user()?.roles ?? []).map((r) => ROLE_LABELS[r] ?? r).join(', '));
   readonly initials = computed(() =>
@@ -69,8 +53,6 @@ export class ShellComponent implements OnInit {
   );
   readonly mobileOpen = signal(false);
   readonly currentUrl = signal(this.router.url);
-  readonly unread = signal(0);
-  readonly notifications = signal<ShellNotification[]>([]);
   private readonly hasWorkQueues = computed(() => this.nav().some((e) => e.badge?.length));
 
   ngOnInit(): void {
@@ -99,45 +81,11 @@ export class ShellComponent implements OnInit {
     this.mobileOpen.update((v) => !v);
   }
 
+  /** Polls the pending-work counters while the user owns at least one queue. */
   refresh(): void {
-    this.refreshUnread();
     if (this.hasWorkQueues()) {
       this.work.refresh();
     }
-  }
-
-  refreshUnread(): void {
-    this.api.get<{ count: number }>('v1/notifications/unread-count').subscribe({
-      next: (r) => this.unread.set(r?.count ?? 0),
-      error: () => undefined,
-    });
-  }
-
-  loadLatest(): void {
-    this.api.getPaged<ShellNotification>('v1/notifications', { page: 1, pageSize: 5 }).subscribe({
-      next: (r: PagedResult<ShellNotification>) => this.notifications.set(r?.items ?? []),
-      error: () => this.notifications.set([]),
-    });
-  }
-
-  open(n: ShellNotification): void {
-    if (!n.readAtUtc) {
-      this.api.post(`v1/notifications/${n.notificationId}/read`).subscribe({ next: () => this.refreshUnread(), error: () => undefined });
-    }
-    if (n.route) {
-      void this.router.navigateByUrl(n.route);
-    }
-  }
-
-  markAllRead(): void {
-    this.api.post('v1/notifications/read-all').subscribe({
-      next: () => {
-        this.unread.set(0);
-        const now = new Date().toISOString();
-        this.notifications.update((list) => list.map((n) => ({ ...n, readAtUtc: n.readAtUtc ?? now })));
-      },
-      error: () => undefined,
-    });
   }
 
   async signOut(): Promise<void> {

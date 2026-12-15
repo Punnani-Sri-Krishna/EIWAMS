@@ -71,10 +71,22 @@ public class FunctionContractTests
         => Assert.Equal(["GetAuthConfig", "GetDevUsers"], HttpConstants.AnonymousFunctions.Order().ToArray());
 
     [Fact]
-    public void AdminEmployeeUpdateRouteUsesEmployeeId()
+    public void ExposesOnlyTheMidSemesterFunctions()
     {
-        var update = Assert.Single(Functions, f => f.Name == "UpdateAdminEmployee");
-        Assert.Equal("v1/admin/employees/{employeeId:int}", update.Route);
-        Assert.Contains("put", update.Methods, StringComparer.OrdinalIgnoreCase);
+        string[] expected =
+        [
+            "CardRequests_Decide", "CardRequests_Get", "CardRequests_Queue", "CreateCardRequest", "Dashboard_Home",
+            "Employees_GetPhoto", "GetAuthConfig", "GetDevUsers", "GetLookups", "GetMe", "Me_GetPhoto", "Me_GetProfile",
+            "Me_PutPhoto", "Me_UpdateProfile", "SearchCardRequests",
+        ];
+        Assert.Equal(expected, Functions.Select(f => f.Name).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void CardRequestDecisionRouteUsesRequestId()
+    {
+        var decide = Assert.Single(Functions, f => f.Name == "CardRequests_Decide");
+        Assert.Equal("v1/card-requests/{id:long}/decision", decide.Route);
+        Assert.Contains("post", decide.Methods, StringComparer.OrdinalIgnoreCase);
     }
 }

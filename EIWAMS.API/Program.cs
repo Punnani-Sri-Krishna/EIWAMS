@@ -55,20 +55,16 @@ if (authOptions.IsEntra)
 
 builder.Services.AddSingleton<RateLimiter>();
 builder.Services.AddScoped<ICurrentUserAccessor, CurrentUserAccessor>();
-builder.Services.AddValidatorsFromAssemblyContaining<CreateEmployeeRequestValidator>();
+builder.Services.AddValidatorsFromAssemblyContaining<CreateCardRequestRequestValidator>();
 
 builder.Services.AddScoped<IIdentityRepository, IdentityRepository>();
 builder.Services.AddScoped<IEmployeeRepository, EmployeeRepository>();
 builder.Services.AddScoped<ICardRepository, CardRepository>();
-builder.Services.AddScoped<IAccessRepository, AccessRepository>();
 builder.Services.AddScoped<IInsightsRepository, InsightsRepository>();
-builder.Services.AddScoped<IAdminRepository, AdminRepository>();
 
 builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 builder.Services.AddScoped<ICardService, CardService>();
-builder.Services.AddScoped<IAccessService, AccessService>();
 builder.Services.AddScoped<IInsightsService, InsightsService>();
-builder.Services.AddScoped<IAdminService, AdminService>();
 
 builder.Build().Run();

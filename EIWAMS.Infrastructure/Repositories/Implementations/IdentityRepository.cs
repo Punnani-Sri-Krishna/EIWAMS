@@ -1,7 +1,6 @@
 using Dapper;
 using EIWAMS.Application.Common;
 using EIWAMS.Application.Constants;
-using EIWAMS.Application.Models.DTOs.Common;
 using EIWAMS.Application.Models.DTOs.Identity;
 using EIWAMS.Infrastructure.Auth;
 using EIWAMS.Infrastructure.DataAccessLayer;
@@ -47,9 +46,7 @@ public sealed class IdentityRepository(IDbConnectionFactory factory) : Repositor
         }).ToList();
     }
 
-    public Task<IReadOnlyList<MenuItemDto>> GetMenuAsync(ActorContext actor)
-        => QueryAsync<MenuItemDto>(StoredProcedures.MenuGetForUser, Read(actor));
-
+    /// <summary>usp_Lookup_GetAll returns four grids in order: departments, locations, employees, users.</summary>
     public Task<LookupsDto> GetLookupsAsync(ActorContext actor)
         => QueryMultipleAsync(StoredProcedures.LookupGetAll, Read(actor), async grid => new LookupsDto
         {
@@ -68,19 +65,6 @@ public sealed class IdentityRepository(IDbConnectionFactory factory) : Repositor
             CardRequestActions = LookupValues.CardRequestActions,
             DamagedReasons = LookupValues.DamagedReasons,
             BloodGroups = LookupValues.BloodGroups,
-            AccessTypes = LookupValues.AccessTypes,
-            DurationCodes = LookupValues.DurationCodes,
-            AccessRequestStatuses = LookupValues.AccessRequestStatuses,
-            ApprovalStages = LookupValues.ApprovalStages,
-            PermissionStatuses = LookupValues.PermissionStatuses,
-            EventTypes = LookupValues.EventTypes,
-            ViolationTypes = LookupValues.ViolationTypes,
-            ViolationStatuses = LookupValues.ViolationStatuses,
-            Severities = LookupValues.Severities,
-            IncidentTypes = LookupValues.IncidentTypes,
-            IncidentStatuses = LookupValues.IncidentStatuses,
-            VisitorPassStatuses = LookupValues.VisitorPassStatuses,
-            LocationTypes = LookupValues.LocationTypes,
         });
 
     public Task<MyProfileDto> GetMyProfileAsync(ActorContext actor)
@@ -149,18 +133,6 @@ public sealed class IdentityRepository(IDbConnectionFactory factory) : Repositor
         public int SizeBytes { get; set; }
         public DateTime UploadedAtUtc { get; set; }
     }
-
-    public Task<PagedResult<NotificationDto>> SearchNotificationsAsync(ActorContext actor, NotificationQuery query)
-        => QueryPagedAsync<NotificationDto>(StoredProcedures.NotificationSearch, Read(actor, new { UnreadOnly = query.UnreadOnly ?? false }), query.Page, query.PageSize);
-
-    public Task<CountDto> GetUnreadNotificationCountAsync(ActorContext actor)
-        => QuerySingleAsync<CountDto>(StoredProcedures.NotificationUnreadCount, Read(actor));
-
-    public Task<bool> MarkNotificationReadAsync(ActorContext actor, long notificationId)
-        => QuerySingleAsync<bool>(StoredProcedures.NotificationMarkRead, Write(actor, new { NotificationId = notificationId }));
-
-    public Task<CountDto> MarkAllNotificationsReadAsync(ActorContext actor)
-        => QuerySingleAsync<CountDto>(StoredProcedures.NotificationMarkAllRead, Write(actor));
 
     private sealed class DevUserRow
     {

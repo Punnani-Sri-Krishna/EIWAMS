@@ -24,7 +24,7 @@ import { humanize } from './feature-kit';
 })
 export class StatusChipComponent {
   readonly value = input<string | null | undefined>(null);
-  /** Workflow vocabulary: `card-request` / `access-request` use the contract labels and tones. */
+  /** Workflow vocabulary: `card-request` uses the contract labels and tones. */
   readonly kind = input<StatusKind>('generic');
   readonly tone = computed(() => statusTone(this.value(), this.kind()));
   readonly icon = computed(() => statusIcon(this.value(), this.kind()));

@@ -1,21 +1,23 @@
 # EIWAMS - Employee Identity and Workplace Access Management System
 
-EIWAMS helps employees request ID cards and workplace access, follow request progress, and complete approvals
-assigned to them. Every signed-in user is an employee; existing HRMS/Entra records are linked by work email, and
+EIWAMS helps employees request ID cards, follow request progress, and complete approvals assigned to them.
+Every signed-in user is an employee; existing HRMS/Entra records are linked by work email, and
 an employee record is provisioned at first sign-in when needed. Employees maintain their profile and photo.
-Managers, HR, Security, ID Card Team, Access Control and System Admin are additional roles on an employee account.
-Authorization is permission-driven, and the interface focuses on requests, approvals and employee administration.
+Managers, HR, Security and ID Card Team are additional roles on an employee account.
+Authorization is permission-driven.
+
+> **Mid-semester scope (week 8).** This branch contains only the screens delivered by the mid viva: Sign In, My Profile,
+> Home, My Requests (ID card), New ID Card Request, ID Card Request Details, Approvals (Manager, HR, Security),
+> ID Card Processing, Unauthorized and Not Found. Access requests, provisioning, employee directory, notifications,
+> admin, reports and security modules are scheduled for weeks 9-16. The SQL schema and stored procedures are unchanged.
 
 Flows (exact states in [docs/API-CONTRACT.md](docs/API-CONTRACT.md) §5):
 
 * **ID card request:** Manager approval -> HR verification -> (Lost only) Security review -> ID Card Team approval ->
   Printing -> Ready to Issue -> Issued/Closed. Lost cards are blocked immediately and deactivated at security review.
-* **Access request:** Manager -> Security Head (Building) or Security Officer (Wing/Floor) -> Access Control Team,
-  then provisioning (shown as Completed). Durations: 1 week, 1/3/6 months, 1 year, permanent, custom.
 * Employee photos (JPEG/PNG, <= 1 MB, resized to 600x600 in the browser) are stored in SQL, not blob storage.
 
-Roles: Employee, Manager, HR (HRAdmin), Security Head (SecurityHead), Security (SecurityTeam), ID Card Team
-(IdCardTeam), Access Control (AccessControlTeam), and System Admin (SystemAdmin).
+Roles: Employee, Manager, HR (HRAdmin), Security (SecurityTeam) and ID Card Team (IdCardTeam).
 
 | Layer | Technology | Folder |
 |---|---|---|
@@ -74,12 +76,9 @@ The full contract (routes, permissions, DTOs, states) is [docs/API-CONTRACT.md](
 | Area | Routes |
 |---|---|
 | Identity | `auth/config`, `v1/dev/users`, `v1/me`, `v1/me/profile`, `v1/me/photo`, `v1/lookups` |
-| Employees | `v1/employees`, `.../{id}/photo`, `.../{id}/cards`, `v1/employees/sync` |
+| Employees | `v1/employees/{id}/photo` |
 | ID cards | `v1/card-requests`, `.../queue`, `.../{id}`, `.../{id}/decision` |
-| Access | `v1/access-requests` (+ `submit`, `cancel`), `v1/approvals/pending`, `v1/approvals/team`, `v1/approvals/{id}/decision`, `v1/permissions`, `provision`, `{id}/revoke` |
-| Home | `v1/dashboard/home`, `v1/dashboard/my-work` |
-| Notifications | `v1/notifications`, `unread-count`, `{id}/read`, `read-all` |
-| Admin | `v1/admin/users`, `v1/admin/employees/{employeeId}`, `v1/departments`, `v1/locations` |
+| Home | `v1/dashboard/home` |
 
 ## Solution layout
 

@@ -43,7 +43,7 @@ public class PermissionAuthorizationMiddlewareTests
     public async Task MissingPermissionIsForbiddenAndHandlerNotCalled()
     {
         var middleware = new PermissionAuthorizationMiddleware(new RateLimiter());
-        AppException ex = await Assert.ThrowsAsync<AppException>(() => RunAsync(middleware, Context("SearchAuditLogs", User("AccessRequests.Create"))));
+        AppException ex = await Assert.ThrowsAsync<AppException>(() => RunAsync(middleware, Context("CardRequests_Queue", User("Cards.Request"))));
         Assert.Equal(ErrorType.Forbidden, ex.ErrorType);
     }
 
@@ -60,20 +60,10 @@ public class PermissionAuthorizationMiddlewareTests
     {
         var middleware = new PermissionAuthorizationMiddleware(new RateLimiter());
         Assert.True(await RunAsync(middleware, Context("GetAuthConfig", null)));
-        Assert.True(await RunAsync(middleware, Context("CreateAccessRequest", User("AccessRequests.Create"))));
+        Assert.True(await RunAsync(middleware, Context("CreateCardRequest", User("Cards.Request"))));
     }
 
     [Fact]
-    public async Task LostCardReportsAreRateLimitedPerUser()
-    {
-        var middleware = new PermissionAuthorizationMiddleware(new RateLimiter());
-        int limit = PermissionAuthorizationMiddleware.RateLimits["ReportLostCard"];
-        for (int i = 0; i < limit; i++)
-        {
-            Assert.True(await RunAsync(middleware, Context("ReportLostCard", User("Cards.Request"))));
-        }
-
-        AppException ex = await Assert.ThrowsAsync<AppException>(() => RunAsync(middleware, Context("ReportLostCard", User("Cards.Request"))));
-        Assert.Equal(ErrorType.TooManyRequests, ex.ErrorType);
-    }
+    public void NoFunctionIsRateLimitedInThisBuild()
+        => Assert.Empty(PermissionAuthorizationMiddleware.RateLimits);
 }

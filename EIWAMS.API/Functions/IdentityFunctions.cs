@@ -10,7 +10,7 @@ using Microsoft.Azure.Functions.Worker;
 
 namespace EIWAMS.API.Functions;
 
-/// <summary>Authentication configuration, current user, menu, lookups and notifications.</summary>
+/// <summary>Authentication configuration, current user, self-service profile and photo, and lookups.</summary>
 public sealed class IdentityFunctions(IServiceProvider services, IIdentityService service, AuthOptions authOptions) : FunctionBase(services)
 {
     [Function(nameof(GetAuthConfig))]
@@ -32,10 +32,6 @@ public sealed class IdentityFunctions(IServiceProvider services, IIdentityServic
     public IActionResult GetMe([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "v1/me")] HttpRequest req)
         => Ok(service.GetMe());
 
-    [Function(nameof(GetMyMenu))]
-    public async Task<IActionResult> GetMyMenu([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "v1/me/menu")] HttpRequest req)
-        => Ok(await service.GetMenuAsync());
-
     [Function(nameof(Me_GetProfile))]
     public async Task<IActionResult> Me_GetProfile([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "v1/me/profile")] HttpRequest req)
         => Ok(await service.GetMyProfileAsync());
@@ -55,21 +51,4 @@ public sealed class IdentityFunctions(IServiceProvider services, IIdentityServic
     [Function(nameof(GetLookups))]
     public async Task<IActionResult> GetLookups([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "v1/lookups")] HttpRequest req)
         => Ok(await service.GetLookupsAsync());
-
-    [Function(nameof(GetNotifications))]
-    public async Task<IActionResult> GetNotifications([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "v1/notifications")] HttpRequest req)
-        => Ok(await service.GetNotificationsAsync(BindQuery<NotificationQuery>(req)));
-
-    [Function(nameof(GetUnreadNotificationCount))]
-    public async Task<IActionResult> GetUnreadNotificationCount([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "v1/notifications/unread-count")] HttpRequest req)
-        => Ok(await service.GetUnreadCountAsync());
-
-    [Function(nameof(MarkNotificationRead))]
-    public async Task<IActionResult> MarkNotificationRead(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "v1/notifications/{id:long}/read")] HttpRequest req, long id)
-        => Ok(await service.MarkReadAsync(id), ApiMessages.Updated);
-
-    [Function(nameof(MarkAllNotificationsRead))]
-    public async Task<IActionResult> MarkAllNotificationsRead([HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "v1/notifications/read-all")] HttpRequest req)
-        => Ok(await service.MarkAllReadAsync(), ApiMessages.Updated);
 }

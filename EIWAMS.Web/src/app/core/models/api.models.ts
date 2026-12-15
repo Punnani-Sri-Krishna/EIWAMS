@@ -77,10 +77,4 @@ export interface Lookups {
   cardRequestActions?: string[];
   damagedReasons?: string[];
   bloodGroups?: string[];
-  accessTypes?: string[];
-  durationCodes?: string[];
-  accessRequestStatuses: string[];
-  approvalStages: string[];
-  permissionStatuses: string[];
-  locationTypes: string[];
 }
