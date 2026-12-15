@@ -600,7 +600,8 @@ BEGIN
         WHEN N'Security' THEN N'PendingSecurity' ELSE r.Status END
       AND (@Stage <> N'IdCardTeam' OR r.Status IN (N'PendingIdCardTeam',N'Printing',N'ReadyToIssue'))
       AND NOT (r.RequestedByUserId = @ActorUserId OR r.EmployeeUserId = @ActorUserId)
-      AND dbo.fn_UserCanAccessLocation(@ActorUserId, r.EmployeeLocationId) = 1
+      -- The direct manager always sees their reports' requests; facility scope applies to everyone else.
+      AND (r.ManagerUserId = @ActorUserId OR dbo.fn_UserCanAccessLocation(@ActorUserId, r.EmployeeLocationId) = 1)
       AND (@Search IS NULL OR r.RequestNumber LIKE N'%' + @Search + N'%' OR r.EmployeeName LIKE N'%' + @Search + N'%'
            OR r.EmployeeNumber LIKE N'%' + @Search + N'%')
       AND (@Stage <> N'Manager' OR r.ManagerUserId = @ActorUserId OR (r.ManagerUserId IS NULL AND
@@ -624,9 +625,10 @@ CREATE OR ALTER PROCEDURE dbo.usp_CardRequest_Get
 AS
 BEGIN
     SET NOCOUNT ON;
-    DECLARE @LocationId INT, @ActorEmployeeId INT, @OwnerUserId INT, @RequesterUserId INT;
+    DECLARE @LocationId INT, @ActorEmployeeId INT, @OwnerUserId INT, @RequesterUserId INT, @DirectManagerUserId INT;
     SELECT @ActorEmployeeId=EmployeeId FROM dbo.Employees WHERE UserId=@ActorUserId;
-    SELECT @LocationId = r.EmployeeLocationId, @OwnerUserId=r.EmployeeUserId, @RequesterUserId=r.RequestedByUserId FROM dbo.vw_CardRequests r
+    SELECT @LocationId = r.EmployeeLocationId, @OwnerUserId=r.EmployeeUserId, @RequesterUserId=r.RequestedByUserId,
+           @DirectManagerUserId=r.ManagerUserId FROM dbo.vw_CardRequests r
     WHERE r.CardRequestId = @CardRequestId
       AND (r.EmployeeUserId = @ActorUserId OR r.RequestedByUserId = @ActorUserId
            OR r.ManagerUserId = @ActorUserId
@@ -638,7 +640,7 @@ BEGIN
            OR EXISTS (SELECT 1 FROM dbo.UserRoles ur JOIN dbo.Roles ro ON ro.RoleId = ur.RoleId
                       WHERE ur.UserId = @ActorUserId AND ro.RoleName = N'SystemAdmin'));
     IF @LocationId IS NULL THROW 50404, N'Card request not found.', 1;
-    IF @ActorUserId NOT IN (ISNULL(@OwnerUserId,-1),ISNULL(@RequesterUserId,-1))
+    IF @ActorUserId NOT IN (ISNULL(@OwnerUserId,-1),ISNULL(@RequesterUserId,-1),ISNULL(@DirectManagerUserId,-1))
        AND dbo.fn_UserCanAccessLocation(@ActorUserId,@LocationId)=0
         THROW 50404, N'Card request not found.', 1;
     SELECT r.CardRequestId, r.RequestNumber, r.RequestType, r.EmployeeId, r.EmployeeName, r.EmployeeNumber, r.Designation,
@@ -785,7 +787,8 @@ BEGIN
             @LocId=r.EmployeeLocationId,@Status=r.Status,@RequestType=r.RequestType,@Number=r.RequestNumber,
             @OldCardId=r.OldCardId,@NewCardId=r.NewCardId,@CurrentVersion=r.Version
         FROM dbo.vw_CardRequests r WHERE r.CardRequestId=@CardRequestId;
-        IF @EmpId IS NULL OR dbo.fn_UserCanAccessLocation(@ActorUserId,@LocId)=0 THROW 50404,N'Card request not found.',1;
+        IF @EmpId IS NULL OR (@ActorUserId<>ISNULL(@ManagerUser,-1) AND dbo.fn_UserCanAccessLocation(@ActorUserId,@LocId)=0)
+            THROW 50404,N'Card request not found.',1;
         BEGIN TRAN;
         SELECT @Status=Status,@CurrentVersion=Version FROM dbo.CardRequests WITH(UPDLOCK,HOLDLOCK) WHERE CardRequestId=@CardRequestId;
         IF @CurrentVersion<>@Version THROW 50409,N'The card request was changed. Reload and try again.',1;
@@ -837,11 +840,12 @@ BEGIN
         IF @Action=N'Issue'
         BEGIN
             IF @NewCardId IS NULL THROW 50422,N'Printed card record is missing.',1;
-            UPDATE dbo.RFIDCards SET Status=N'Active',IssuedAtUtc=@Now,ActivatedAtUtc=@Now,ExpiresAtUtc=DATEADD(YEAR,3,@Now),
-                UpdatedAtUtc=@Now,UpdatedByUserId=@ActorUserId WHERE CardId=@NewCardId AND EmployeeId=@EmpId;
+            -- Deactivate the old card first: only one active permanent card per employee is allowed.
             IF @RequestType IN(N'Lost',N'Damaged') AND @OldCardId IS NOT NULL
                 UPDATE dbo.RFIDCards SET Status=N'Deactivated',UpdatedAtUtc=@Now,UpdatedByUserId=@ActorUserId
                 WHERE CardId=@OldCardId AND Status<>N'Deactivated';
+            UPDATE dbo.RFIDCards SET Status=N'Active',IssuedAtUtc=@Now,ActivatedAtUtc=@Now,ExpiresAtUtc=DATEADD(YEAR,3,@Now),
+                UpdatedAtUtc=@Now,UpdatedByUserId=@ActorUserId WHERE CardId=@NewCardId AND EmployeeId=@EmpId;
         END
         UPDATE dbo.CardRequests SET Status=@Next,NewCardId=ISNULL(@NewCardId,NewCardId),UpdatedAtUtc=@Now,
             VerifiedByUserId=CASE WHEN @Action=N'Verify' THEN @ActorUserId ELSE VerifiedByUserId END,
